@@ -53,10 +53,14 @@ jobs:
           for m in numpy PIL.ImageTk PIL.ImageQt tkinter unittest pydoc test lib2to3 sqlite3 matplotlib scipy pandas IPython; do
             EXCLUDES="$EXCLUDES --exclude-module $m"
           done
+          # PyInstaller's --add-data separator is ';' on Windows and ':' elsewhere
+          SEP=":"; [ "${{ matrix.name }}" = "windows" ] && SEP=";"
           pyinstaller --noconfirm --clean --windowed \
             --name pckswf-gui \
             --paths . --paths gui \
+            --add-data "assets${SEP}assets" \
             --collect-all qt_themes \
+            --collect-all cairosvg --collect-all cairocffi \
             --hidden-import ops \
             --hidden-import rpck --hidden-import pck2swf --hidden-import swf2pck --hidden-import swfimport \
             --hidden-import swfr --hidden-import swfw --hidden-import tess --hidden-import swfbitmap \
@@ -74,6 +78,11 @@ jobs:
                -o -iname '*Qt6VirtualKeyboard*' -o -iname '*Qt6OpenGL*' -o -iname '*Qt6Svg*' \) -type f -print -delete || true
           find dist/pckswf-gui -type d \( -name translations -o -name qml -o -name tls -o -name networkinformation \) -print -exec rm -rf {} + || true
           du -sh dist/pckswf-gui
+
+      - name: Verify bundled assets
+        shell: bash
+        run: |
+          find dist/pckswf-gui -name frame.svg | grep . || { echo "assets/frame.svg missing from the bundle"; exit 1; }
 
       - name: Package
         shell: bash

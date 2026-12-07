@@ -4,3 +4,6 @@ build/
 dist/
 *.spec
 release/
+android_stage/
+wheels/
+.buildozer/
