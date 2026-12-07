@@ -4,14 +4,3 @@ build/
 dist/
 *.spec
 release/
-android_stage/
-wheels/
-.buildozer/
-
-# local Android build (mobile/build_apk.sh)
-.venv-android/
-deployment/
-pysidedeploy.spec
-buildozer.spec
-*.apk
-*.aab
