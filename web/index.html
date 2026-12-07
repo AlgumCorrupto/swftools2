@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCK ⇄ SWF</title>
+<meta name="description" content="Convert and edit Midnight Club 3 .pck files in your browser. Runs entirely on your device with Pyodide; nothing is uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffd866'/%3E%3Cpath d='M8 12h13l-3-3M24 20H11l3 3' stroke='%2319181a' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bar" class="bar" aria-hidden="true"></div>
+
+<header class="top">
+  <h1>PCK <span class="swap">⇄</span> SWF</h1>
+  <span id="engine" class="chip chip-wait" role="status">Starting…</span>
+  <span class="grow"></span>
+  <button id="logBtn" class="ghost" aria-expanded="false" aria-controls="log">Log</button>
+</header>
+
+<div class="shell">
+  <nav id="nav" class="nav" aria-label="Tools"></nav>
+
+  <main id="main">
+    <p class="privacy">Everything runs in your browser. Your files never leave this device.</p>
+
+    <!-- Loading screen -->
+    <section id="t-loading" class="tool" hidden>
+      <h2>Loading screen</h2>
+      <p class="lede">Recolour a <code>loading_*.pck</code> / <code>loadscreen_*.pck</code> and optionally swap its artwork.</p>
+      <div class="file" data-slot="load" data-accept=".pck" data-label="Choose loading .pck"></div>
+      <pre id="load-status" class="status" hidden></pre>
+      <div class="colors" id="load-colors">
+        <label class="color"><span>Loader bar</span><input type="color" id="c-bar" disabled><code id="h-bar">not found</code></label>
+        <label class="color"><span>Big text</span><input type="color" id="c-text" disabled><code id="h-text">not found</code></label>
+        <label class="color"><span>Strip tint</span><input type="color" id="c-tint" disabled><code id="h-tint">not found</code></label>
+      </div>
+      <div class="preview checker" id="load-prev-box" hidden><img id="load-prev" alt="Loading artwork preview"></div>
+      <fieldset id="load-art" disabled>
+        <legend>Artwork</legend>
+        <div class="file" data-slot="loadimg" data-accept="image/*" data-label="Replacement artwork (optional)"></div>
+        <div class="row">
+          <label>Fit <select id="load-fit"><option value="cover">Crop to fill</option><option value="stretch">Stretch</option><option value="contain">Letterbox</option></select></label>
+          <label>Frame <select id="load-frame"><option value="">None (keep original corners)</option><option value="builtin">Bundled frame</option><option value="custom">My own (SVG / PNG)…</option></select></label>
+          <label class="check"><input type="checkbox" id="load-dither"> Dither</label>
+        </div>
+        <div class="file" id="load-frame-file" data-slot="loadframe" data-accept=".svg,image/*" data-label="Frame file (SVG, or PNG with transparency)" hidden></div>
+        <button id="load-prevbtn" class="secondary">Update preview</button>
+      </fieldset>
+      <div class="actions">
+        <button id="load-go" class="primary" disabled>Apply and download PCK</button>
+        <button id="load-art-png" class="secondary" disabled>Download artwork PNG</button>
+      </div>
+      <div id="load-prev" class="ruffle" hidden>
+        <div class="hint">Preview of the edited PCK (Ruffle)</div>
+        <iframe id="load-frame" title="PCK preview" allow="autoplay"></iframe>
+      </div>
+    </section>
+
+    <!-- Animated background -->
+    <section id="t-anim" class="tool" hidden>
+      <h2>Animated background</h2>
+      <p class="lede">Replace a menu background animation (<code>bg_*.pck</code>) with your own GIF, APNG or animated WebP.</p>
+      <div class="file" data-slot="anim" data-accept=".pck" data-label="Choose menu .pck"></div>
+      <div id="anim-list" class="choices" role="radiogroup" aria-label="Animations found" hidden></div>
+      <div class="file" data-slot="animsrc" data-accept=".gif,.png,.apng,.webp,image/gif,image/png,image/webp" data-label="Replacement animation"></div>
+      <div id="anim-src-info" class="status" hidden></div>
+      <div class="row">
+        <label>Fit <select id="anim-fit"><option value="cover">Crop to fill</option><option value="stretch">Stretch</option><option value="contain">Letterbox</option></select></label>
+        <label>Length <select id="anim-len">
+          <option value="timing">Play at the animation's own speed</option>
+          <option value="original">Keep the original frame count</option>
+          <option value="frames">One game frame per image frame</option></select></label>
+        <label class="check"><input type="checkbox" id="anim-dither"> Dither</label>
+      </div>
+      <div class="actions">
+        <button id="anim-go" class="primary" disabled>Replace animation and download PCK</button>
+        <button id="anim-exp" class="secondary" disabled>Download current animation as GIF</button>
+      </div>
+      <div id="anim-prev" class="ruffle" hidden>
+        <div class="hint">Preview of the edited PCK (Ruffle)</div>
+        <iframe id="anim-frame" title="PCK preview" allow="autoplay"></iframe>
+      </div>
+    </section>
+
+    <!-- Bitmaps -->
+    <section id="t-bitmaps" class="tool" hidden>
+      <h2>Bitmaps</h2>
+      <p class="lede">Browse the textures in a <code>.pck</code>. Click one to export it as PNG or replace it with your own image.</p>
+      <div class="file" data-slot="bm" data-accept=".pck" data-label="Choose .pck"></div>
+      <div id="bm-grid" class="grid" role="list"></div>
+      <p id="bm-empty" class="hint" hidden>No bitmaps found.</p>
+      <div class="actions">
+        <button id="bm-save" class="primary" disabled>Download modified PCK</button>
+        <button id="bm-revert" class="secondary" disabled>Revert all changes</button>
+      </div>
+      <div id="bm-prev" class="ruffle" hidden>
+        <div class="hint">Preview of the edited PCK (Ruffle)</div>
+        <iframe id="bm-frame" title="PCK preview" allow="autoplay"></iframe>
+      </div>
+    </section>
+
+    <!-- Preview PCK -->
+    <section id="t-view" class="tool" hidden>
+      <h2>Preview PCK</h2>
+      <p class="lede">Play any <code>.pck</code> in Ruffle without converting it by hand. Handy to check the original before editing, or an edited file afterwards.</p>
+      <div class="file" data-slot="view" data-accept=".pck" data-label="Choose .pck"></div>
+      <div class="file" data-slot="viewfont" data-accept=".ttf,.otf,.ttc" data-label="Glyph font for text (optional TTF)"></div>
+      <div class="actions">
+        <button id="view-go" class="primary" disabled>Preview</button>
+        <button id="view-dl" class="secondary" disabled>Download the preview SWF</button>
+      </div>
+      <div id="view-prev" class="ruffle" hidden>
+        <iframe id="view-frame" title="PCK preview" allow="autoplay"></iframe>
+      </div>
+    </section>
+
+    <!-- PCK -> SWF -->
+    <section id="t-p2s" class="tool" hidden>
+      <h2>PCK → SWF</h2>
+      <p class="lede">Export a <code>.pck</code> as a Flash movie you can open and edit on a PC. It is exported in preview mode, so it converts back with SWF → PCK.</p>
+      <div class="file" data-slot="p2s" data-accept=".pck" data-label="Choose .pck"></div>
+      <div class="file" data-slot="p2sfont" data-accept=".ttf,.otf,.ttc" data-label="Glyph font for text (optional TTF)"></div>
+      <p class="hint">The pck holds no glyph outlines. Without a font, text is drawn as placeholder boxes (spacing is kept).</p>
+      <label class="check"><input type="checkbox" id="p2s-zlib"> Compress the SWF (zlib)</label>
+      <div class="actions"><button id="p2s-go" class="primary" disabled>Convert and download SWF</button></div>
+      <div id="p2s-prev" class="ruffle" hidden>
+        <div class="hint">Preview (Ruffle)</div>
+        <iframe id="p2s-frame" title="SWF preview" loading="lazy" allow="autoplay"></iframe>
+      </div>
+    </section>
+
+    <!-- SWF -> PCK -->
+    <section id="t-s2p" class="tool" hidden>
+      <h2>SWF → PCK</h2>
+      <p class="lede">Turn an edited SWF back into a <code>.pck</code>. SWFs made by PCK → SWF carry the original inside, so no template is needed.</p>
+      <div class="file" data-slot="s2p" data-accept=".swf" data-label="Choose .swf"></div>
+      <div class="file" data-slot="s2ptpl" data-accept=".pck" data-label="Template .pck (optional)"></div>
+      <label class="check"><input type="checkbox" id="s2p-force"> Re-emit every shape / sprite (force)</label>
+      <div class="actions">
+        <button id="s2p-go" class="primary" disabled>Convert and download PCK</button>
+        <button id="s2p-prev" class="secondary" disabled>Preview SWF in Ruffle</button>
+      </div>
+      <div id="s2p-prevbox" class="ruffle" hidden>
+        <div class="hint">Preview (Ruffle)</div>
+        <iframe id="s2p-frame" title="SWF preview" allow="autoplay"></iframe>
+      </div>
+    </section>
+
+    <p id="note" class="note" role="status" aria-live="polite"></p>
+  </main>
+</div>
+
+<section id="log" class="log" hidden aria-label="Log">
+  <div class="log-head"><strong>Log</strong><span class="grow"></span><button id="logClear" class="ghost">Clear</button><button id="logClose" class="ghost">Close</button></div>
+  <pre id="logText"></pre>
+</section>
+
+<dialog id="bm-dialog">
+  <form method="dialog" class="dlg">
+    <h3 id="bm-title">Bitmap</h3>
+    <p id="bm-info" class="hint"></p>
+    <div class="preview checker big"><img id="bm-img" alt=""></div>
+    <div class="row">
+      <label>Fit <select id="bm-fit"><option value="cover">Crop to fill</option><option value="contain">Letterbox</option><option value="stretch">Stretch</option></select></label>
+      <label class="check"><input type="checkbox" id="bm-dither"> Dither when reducing colours</label>
+    </div>
+    <div class="row">
+      <button type="button" id="bm-export" class="secondary">Download PNG</button>
+      <button type="button" id="bm-replace" class="secondary">Replace with image…</button>
+      <button type="button" id="bm-revert1" class="secondary">Revert this bitmap</button>
+      <span class="grow"></span>
+      <button value="close" class="primary">Close</button>
+    </div>
+    <input type="file" id="bm-file" accept="image/*" hidden>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWF preview</title>
+<style>html,body{margin:0;height:100%;background:#19181a;color:#c1c0c0;font:14px system-ui,sans-serif}#p{width:100%;height:100%}#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px}</style>
+</head><body>
+<div id="p"></div><div id="msg">Loading Ruffle…</div>
+<!-- Ruffle (Flash emulator) from unpkg; self-host by replacing this src with a local ruffle.js -->
+<script src="https://unpkg.com/@ruffle-rs/ruffle" onerror="document.getElementById('msg').textContent='Could not load Ruffle from unpkg.com (offline or blocked).'"></script>
+<script>
+'use strict';
+const msg = document.getElementById('msg'), box = document.getElementById('p');
+let player = null, queued = null;
+function play(buf) {
+  const R = window.RufflePlayer && window.RufflePlayer.newest();
+  if (!R) { queued = buf; return; }
+  if (player) player.remove();
+  player = R.createPlayer();
+  player.style.cssText = 'width:100%;height:100%';
+  box.appendChild(player);
+  msg.hidden = true;
+  player.load({ data: new Uint8Array(buf), letterbox: 'on', allowScriptAccess: false, unmuteOverlay: 'hidden' })
+    .catch(e => { msg.hidden = false; msg.textContent = 'Ruffle could not play this SWF: ' + e; });
+}
+addEventListener('message', e => {
+  if (e.source !== parent) return;
+  if (e.data && e.data.type === 'swf') { msg.hidden = false; msg.textContent = 'Starting…'; play(e.data.buffer); }
+});
+addEventListener('load', () => { if (queued) play(queued); parent.postMessage({ type: 'preview-ready' }, '*'); msg.hidden = !!window.RufflePlayer && !queued ? true : msg.hidden; });
+</script></body></html>
