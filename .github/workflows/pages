@@ -1,0 +1,46 @@
+name: Web app (test + GitHub Pages)
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['web/**', '*.py', 'gui/ops.py', 'assets/frame.svg', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['web/**', '*.py', 'gui/ops.py', 'assets/frame.svg', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:                                   # runs on PRs too, so a broken library never reaches the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pillow numpy fonttools
+      - name: Pack the library and run the bridge self-test
+        run: python3 web/build.py && python3 web/selftest_web.py
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp web/index.html web/app.js web/worker.js web/style.css web/preview.html web/pylib.zip _site/
+          cp assets/frame.svg _site/frame.svg          # single source of truth for the bundled frame
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+
+  deploy:                                  # only on pushes to the default branch / manual runs
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
