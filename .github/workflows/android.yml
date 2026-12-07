@@ -93,6 +93,19 @@ jobs:
       - name: Stage project
         run: ./mobile/stage.sh "$PWD/android_stage"
 
+      - name: Accept Android SDK licenses
+        # buildozer's own sdkmanager call reads the licence prompt from a closed stdin, so it answers "N" and
+        # build-tools / platform-tools never install. Pre-accept using the runner's SDK and hand the files to buildozer.
+        run: |
+          SDKM="$(command -v sdkmanager || true)"
+          [ -z "$SDKM" ] && SDKM="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKM" --licenses > /dev/null || true
+          DEST="$HOME/.buildozer/android/platform/android-sdk/licenses"
+          mkdir -p "$DEST"
+          cp -v "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/licenses/* "$DEST/"
+          ls -l "$DEST"
+
       - name: Build APK
         working-directory: android_stage
         run: |
@@ -103,10 +116,23 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p release
-          find android_stage -name '*.apk' -not -path '*/intermediates/*' -print -exec cp {} release/ \;
+          echo "== android_stage (top levels) =="
+          find android_stage -maxdepth 3 -not -path '*/.buildozer/*' | sort | head -80
+          echo "== every .apk/.aab on the runner =="
+          find "$PWD" "$HOME" \( -name '*.apk' -o -name '*.aab' \) \
+            -not -path "$PWD/release/*" -not -path '*/intermediates/*' -not -path '*/hostedtoolcache/*' \
+            -print 2>/dev/null | tee /tmp/found.txt || true
+          # prefer what is inside the staged project; fall back to anywhere found above
+          grep '/android_stage/.*\.apk$' /tmp/found.txt | while read -r f; do cp -v "$f" release/; done || true
+          if ! ls release/*.apk >/dev/null 2>&1; then
+            grep '\.apk$' /tmp/found.txt | grep -v -E '/(android-sdk|android-ndk|build-tools|platforms)/' | while read -r f; do cp -v "$f" release/; done || true
+          fi
           ls -lh release
-          test -n "$(ls release/*.apk 2>/dev/null)"
-
+          if ! ls release/*.apk >/dev/null 2>&1; then
+            grep -q '\.aab$' /tmp/found.txt && echo "::error::Only an .aab was produced (no .apk) - the deploy tool ran in release/aab mode"
+            echo "::error::No APK found - the Build APK step finished without producing one; read its log above"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: pckswf-android-apk
